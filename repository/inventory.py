@@ -56,6 +56,25 @@ async def add_to_shop_inventory(payload: InventoryCreate, admin: str):
     )
     try:
         await new_inventory_item.insert()
+        # Log initial stock movement for the product ledger
+        movement = StockMovement(
+            product_id=str(new_inventory_item.id),
+            product_name=new_inventory_item.product_name,
+            sku=new_inventory_item.sku,
+            shop_name=worker_admin_shop_name,
+            branch_name=new_inventory_item.branch_name or worker_admin.worker_branch_name or "Main Branch",
+            movement_type="INITIAL",
+            quantity_change=new_inventory_item.amount_available,
+            previous_quantity=0,
+            new_quantity=new_inventory_item.amount_available,
+            unit_cost=new_inventory_item.cost_price or 0.0,
+            unit_price=new_inventory_item.product_price,
+            performed_by_id=str(worker_admin.id),
+            performed_by_name=worker_admin.worker_name,
+            reason="Initial stock upon product creation",
+            created_at=datetime.now(timezone.utc),
+        )
+        await movement.insert()
     except DuplicateKeyError:
         raise HTTPException(status_code=400, detail="Another product in this shop already uses that SKU") # noqa
     return {
@@ -228,6 +247,25 @@ async def bulk_import_inventory(file_bytes: bytes, admin: str) -> BulkImportResp
 
         try:
             await item.insert()
+            if item.amount_available > 0:
+                movement = StockMovement(
+                    product_id=str(item.id),
+                    product_name=item.product_name,
+                    sku=item.sku,
+                    shop_name=worker_admin.worker_shop_name,
+                    branch_name=item.branch_name or worker_admin.worker_branch_name or "Main Branch",
+                    movement_type="INITIAL",
+                    quantity_change=item.amount_available,
+                    previous_quantity=0,
+                    new_quantity=item.amount_available,
+                    unit_cost=item.cost_price or 0.0,
+                    unit_price=item.product_price,
+                    performed_by_id=str(worker_admin.id),
+                    performed_by_name=worker_admin.worker_name,
+                    reason="Initial stock via bulk import",
+                    created_at=datetime.now(timezone.utc),
+                )
+                await movement.insert()
         except DuplicateKeyError:
             results.append(BulkImportRowResult(
                 row=row_number, status="skipped", product_name=product_name,
@@ -311,5 +349,26 @@ async def get_product_stock_logs(inventory_id: str, admin: str):
         StockMovement.product_id == str(item.id),
         StockMovement.shop_name == worker_admin.worker_shop_name,
     ).sort(-StockMovement.created_at).to_list()
+
+    # Fallback for legacy items: if no movement log exists yet, display initial stock entry
+    if not logs:
+        synthetic = StockMovement(
+            product_id=str(item.id),
+            product_name=item.product_name,
+            sku=item.sku,
+            shop_name=item.worker_shop_name,
+            branch_name=item.branch_name or "Main Branch",
+            movement_type="INITIAL",
+            quantity_change=item.amount_available,
+            previous_quantity=0,
+            new_quantity=item.amount_available,
+            unit_cost=item.cost_price or 0.0,
+            unit_price=item.product_price,
+            performed_by_id=item.created_by or "",
+            performed_by_name="Store System",
+            reason="Initial stock recorded",
+            created_at=item.created_at or datetime.now(timezone.utc),
+        )
+        return [synthetic]
 
     return logs

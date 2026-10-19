@@ -178,7 +178,7 @@ class StakeholderResponse(BaseModel):
     id: str
     worker_name: str
     worker_shop_name: str
-    worker_branch_name: str
+    worker_branch_name: Optional[str] = None
     worker_role: str
     role_label: str = ""
     worker_email: str

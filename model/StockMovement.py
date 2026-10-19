@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from typing import Annotated, Literal
 
 StockMovementType = Literal[
+    "INITIAL",
     "RESTOCK",
     "SALE",
     "REFUND",

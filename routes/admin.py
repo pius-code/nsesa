@@ -50,9 +50,11 @@ async def all_shops(
     super_admin=Depends(super_admin_protected_route),  # noqa
     page: int = Query(default=1, ge=1),
     limit: int = Query(default=10, ge=1, le=100),
+    status: str | None = Query(default=None),
 ):
-    """Super admin only — returns paginated shops with worker counts"""
-    return await get_all_shops(page=page, limit=limit)
+    """Super admin only — returns paginated shops with worker counts and optional status filter"""
+    return await get_all_shops(page=page, limit=limit, status=status)
+
 
 
 @router.get("/admin/shops/{shop_name}/details")

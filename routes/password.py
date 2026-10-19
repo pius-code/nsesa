@@ -5,6 +5,7 @@ from repository.password import (
     get_pending_password_resets,
     admin_reset_worker_password,
     self_change_password,
+    super_admin_reset_shop_password,
 )
 from middleware.auth import (
     get_current_user,
@@ -60,3 +61,15 @@ async def super_admin_reset(
 ):
     """Super Admin only — Reset any user or admin's password across the platform"""
     return await admin_reset_worker_password(worker_id, payload, super_admin_id, background_tasks)
+
+
+@router.post("/super-admin/shops/{shop_name}/reset-password")
+async def super_admin_reset_shop(
+    shop_name: str,
+    payload: AdminResetPasswordRequest,
+    background_tasks: BackgroundTasks,
+    super_admin_id: str = Depends(super_admin_protected_route),
+):
+    """Super Admin only — Reset the primary admin password of a shop"""
+    return await super_admin_reset_shop_password(shop_name, payload, super_admin_id, background_tasks)
+

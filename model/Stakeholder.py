@@ -7,7 +7,7 @@ from typing import Annotated
 class Stakeholder(Document):
     worker_name: str
     worker_shop_name: Annotated[str, Indexed()]
-    worker_branch_name: str
+    worker_branch_name: str | None = None
     worker_role: str  # kept for super_admin / admin gates; also used as fallback label
     role_label: str = ""  # customizable display name, e.g. "Cashier", "Store Manager"
     worker_email: Annotated[str, Indexed(unique=True)]

@@ -42,6 +42,13 @@ async def create_branch(payload: BranchCreate, admin_id: str) -> BranchResponse:
     )
     await branch.insert()
 
+    # If the creating admin has no branch assigned, or this is the first/main branch, link admin to this branch
+    admin = await Stakeholder.find_one(Stakeholder.id == PydanticObjectId(admin_id))
+    if admin and (not admin.worker_branch_name or is_main):
+        admin.worker_branch_name = branch.branch_name
+        await admin.save()
+
+
     return BranchResponse(
         id=str(branch.id),
         shop_name=branch.shop_name,

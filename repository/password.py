@@ -1,12 +1,15 @@
+import re
 from fastapi import HTTPException, BackgroundTasks
 from beanie import PydanticObjectId
 from datetime import datetime, timezone
 from model.Stakeholder import Stakeholder
+from model.Shop import Shop
 from model.PasswordResetRequest import PasswordResetRequest
 from model.PasswordResetAuditLog import PasswordResetAuditLog
 from schema.stakeholder import ForgotPasswordRequest, ChangePasswordRequest, AdminResetPasswordRequest
 from utils.hasher import hashPwd, verifyPwd
 from utils.arkesel_sms import send_worker_sms
+
 
 
 async def request_password_reset(payload: ForgotPasswordRequest, background_tasks: BackgroundTasks):
@@ -189,3 +192,40 @@ async def self_change_password(
         )
 
     return {"message": "Password changed successfully."}
+
+
+async def super_admin_reset_shop_password(
+    shop_name: str,
+    payload: AdminResetPasswordRequest,
+    super_admin_id: str,
+    background_tasks: BackgroundTasks,
+):
+    super_admin = await Stakeholder.get(PydanticObjectId(super_admin_id))
+    if not super_admin or super_admin.worker_role != "super_admin":
+        raise HTTPException(status_code=403, detail="Super admin authorization required")
+
+    # Locate shop
+    shop = await Shop.find_one(Shop.name == shop_name)
+    if not shop:
+        shop = await Shop.find_one({"name": {"$regex": f"^{re.escape(shop_name)}$", "$options": "i"}})
+    if not shop:
+        raise HTTPException(status_code=404, detail="Shop not found")
+
+    # Find primary admin of this shop
+    admin = await Stakeholder.find_one(
+        Stakeholder.worker_shop_name == shop.name,
+        Stakeholder.worker_role == "admin",
+    )
+    if not admin:
+        admin = await Stakeholder.find_one(Stakeholder.worker_shop_name == shop.name)
+
+    if not admin:
+        raise HTTPException(status_code=404, detail=f"No account found for shop '{shop_name}'")
+
+    return await admin_reset_worker_password(
+        target_worker_id=str(admin.id),
+        payload=payload,
+        admin_id=super_admin_id,
+        background_tasks=background_tasks,
+    )
+

@@ -265,12 +265,13 @@ async def get_stakeholder_worker_shop_name(id: str) -> str | None:
     return None
 
 
-async def get_all_shops(page: int = 1, limit: int = 10):
+async def get_all_shops(page: int = 1, limit: int = 10, status: str | None = None):
+    # Sort descending so newly created shops appear first
     all_admins = await Stakeholder.find(
         In(Stakeholder.worker_role, ["admin", "super_admin"])
-    ).sort(Stakeholder.created_at).to_list()
+    ).sort(-Stakeholder.created_at).to_list()
 
-    # deduplicate by shop name — keep the earliest admin per shop
+    # deduplicate by shop name — keep the newest admin per shop
     seen = set()
     unique_admins = []
     for admin in all_admins:
@@ -278,12 +279,25 @@ async def get_all_shops(page: int = 1, limit: int = 10):
             seen.add(admin.worker_shop_name)
             unique_admins.append(admin)
 
-    total_shops = len(unique_admins)
+    # Filter shops based on status
+    filtered_items = []
+    for admin in unique_admins:
+        shop_doc = await Shop.find_one(Shop.name == admin.worker_shop_name)
+        shop_status = shop_doc.status if shop_doc else "active"
+        if status == "deleted":
+            if shop_status == "deleted":
+                filtered_items.append((admin, shop_doc))
+        else:
+            # Default view: only active and suspended shops (clears out deleted)
+            if shop_status != "deleted":
+                filtered_items.append((admin, shop_doc))
+
+    total_shops = len(filtered_items)
     skip = (page - 1) * limit
-    paginated = unique_admins[skip: skip + limit]
+    paginated = filtered_items[skip: skip + limit]
 
     shops = []
-    for admin in paginated:
+    for admin, shop_doc in paginated:
         worker_count = await Stakeholder.find(
             Stakeholder.worker_shop_name == admin.worker_shop_name,
             Stakeholder.worker_role == "worker",
@@ -292,7 +306,6 @@ async def get_all_shops(page: int = 1, limit: int = 10):
             Branch.shop_name == admin.worker_shop_name,
             Branch.is_active == True,
         ).count()
-        shop_doc = await Shop.find_one(Shop.name == admin.worker_shop_name)
         shops.append({
             "shop_name": admin.worker_shop_name,
             "shop_image": admin.worker_shop_image,
@@ -311,9 +324,10 @@ async def get_all_shops(page: int = 1, limit: int = 10):
         "total_shops": total_shops,
         "page": page,
         "limit": limit,
-        "total_pages": -(-total_shops // limit),
+        "total_pages": max(1, -(-total_shops // limit)),
         "shops": shops,
     }
+
 
 
 async def get_shop_details_for_super_admin(shop_name: str) -> dict:
