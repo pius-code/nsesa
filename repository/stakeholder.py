@@ -74,8 +74,10 @@ async def create_worker_by_admin(payload: adminStakeholderCreateWorker, admin: s
         raise HTTPException(status_code=404, detail="Admin not found")
     if existing:
         raise HTTPException(status_code=400, detail="Invalid!, try changing the email!") # noqa
-    if worker_admin.worker_role not in ("admin", "super_admin"):
-        raise HTTPException(status_code=403, detail="Only admins can create workers") # noqa
+    perms_admin = worker_admin.permissions or {}
+    can_add = worker_admin.worker_role in ("admin", "super_admin") or perms_admin.get("can_add_others", False)
+    if not can_add:
+        raise HTTPException(status_code=403, detail="You do not have permission to create workers") # noqa
     branch_name = payload.worker_branch_name.strip() if payload.worker_branch_name else worker_admin.worker_branch_name
     # Use provided permissions or default worker permissions
     perms = payload.permissions.model_dump() if payload.permissions else worker_default_permissions()

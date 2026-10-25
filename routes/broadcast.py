@@ -27,7 +27,13 @@ async def broadcast_sms(
     worker_id: str = Depends(require_any_permission("can_sms_own_branch", "can_sms_all_branches")),
 ):
     """Permission: can_sms_own_branch or can_sms_all_branches — send SMS"""
-    return await send_shop_broadcast(payload.message, worker_id, background_tasks, payload.branch_name)
+    return await send_shop_broadcast(
+        payload.message,
+        worker_id,
+        background_tasks,
+        payload.branch_name,
+        payload.selected_phones,
+    )
 
 
 @router.get("/shop-admins/recipients-count")
@@ -39,4 +45,9 @@ async def get_shop_admin_recipients_count(super_admin=Depends(super_admin_protec
 @router.post("/shop-admins/sms")
 async def broadcast_shop_admins_sms(payload: BroadcastSmsRequest, background_tasks: BackgroundTasks, super_admin=Depends(super_admin_protected_route)): # noqa
     """Super admin only — send a custom SMS to every shop admin across the platform""" # noqa
-    return await send_shop_admin_broadcast(payload.message, background_tasks)
+    return await send_shop_admin_broadcast(
+        payload.message,
+        background_tasks,
+        payload.selected_phones,
+    )
+

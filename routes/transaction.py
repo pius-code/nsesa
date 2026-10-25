@@ -46,7 +46,7 @@ async def get_my_shop_transactions(
     processed_by: str | None = Query(default=None, description="Filter by worker name"), # noqa
     status: str | None = Query(default=None, description="success | returned | rejected"), # noqa
     branch_name: str | None = Query(default=None, description="Filter by branch name"), # noqa
-    user_id: str = Depends(require_any_permission("view_own_transactions", "view_all_transactions")),
+    user_id: str = Depends(require_any_permission("view_own_transactions", "view_all_transactions", "can_manage_orders")),
 ):
     """Get transactions for my shop, optionally filtered by date range / worker / status / branch""" # noqa
     worker = await Stakeholder.get(PydanticObjectId(user_id))
@@ -59,8 +59,11 @@ async def get_my_shop_transactions(
     effective_branch = branch_name if is_global else worker.worker_branch_name
 
     effective_processed_by = processed_by
-    # Workers without view_all_transactions can only see their own
-    if not perms.get("view_all_transactions", False) and worker.worker_role not in ("admin", "super_admin"):
+    has_all_txns = perms.get("view_all_transactions", False) or worker.worker_role in ("admin", "super_admin")
+    can_manage = perms.get("can_manage_orders", False)
+    # Workers without view_all_transactions can only see their own,
+    # unless they have can_manage_orders and are reviewing pending orders
+    if not has_all_txns and not (can_manage and status == "pending"):
         effective_processed_by = worker.worker_name
 
     return await fetch_shop_transactions(
@@ -86,14 +89,21 @@ async def refund_a_transaction(transaction_id: str, payload: TransactionActionRe
 
 
 @router.patch("/transactions/{transaction_id}")
-async def edit_a_transaction(transaction_id: str, payload: TransactionEditRequest, worker_id=Depends(require_permission("can_manage_orders"))): # noqa
-    """Permission: can_manage_orders — edit customer details and/or line items on an active transaction""" # noqa
+async def edit_a_transaction(
+    transaction_id: str,
+    payload: TransactionEditRequest,
+    worker_id: str = Depends(require_any_permission("can_manage_orders", "can_edit_transaction")),
+): # noqa
+    """Permission: can_manage_orders or can_edit_transaction — edit customer details and/or line items on an active transaction""" # noqa
     return await edit_transaction(transaction_id, payload, worker_id)  # type: ignore # noqa
 
 
 @router.get("/transactions/{transaction_id}/audit")
-async def get_transaction_audit(transaction_id: str, worker_id=Depends(require_permission("can_manage_orders"))): # noqa
-    """Permission: can_manage_orders — full delete/refund/edit history for a transaction"""
+async def get_transaction_audit(
+    transaction_id: str,
+    worker_id: str = Depends(require_any_permission("can_manage_orders", "can_edit_transaction")),
+): # noqa
+    """Permission: can_manage_orders or can_edit_transaction — full delete/refund/edit history for a transaction"""
     return await get_transaction_history(transaction_id, worker_id)  # type: ignore # noqa
 
 

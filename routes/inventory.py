@@ -16,7 +16,7 @@ router = APIRouter(prefix="/api/v1/inventory", tags=["inventory"])
 @router.get("/get_my_shop_inventory")
 async def get_inventory_by_worker(
     branch_name: str | None = Query(default=None, description="Optional branch filter for admin"),
-    worker_id: str = Depends(require_any_permission("can_sell", "can_add_inventory", "can_update_stock", "can_manage_orders")),
+    worker_id: str = Depends(require_any_permission("can_sell", "can_add_inventory", "can_update_stock", "can_manage_orders", "can_edit_transaction")),
 ):
     return await get_all_inventory_items_for_shop(worker_id, branch_name=branch_name)
 

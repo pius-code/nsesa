@@ -16,9 +16,10 @@ class WorkerPermissions(BaseModel):
     # Sales
     can_sell: bool = False               # Can create & complete transactions
     can_manage_orders: bool = False      # Can see and complete pending orders
-    # Transactions visibility
+    # Transactions visibility & actions
     view_own_transactions: bool = False  # Can view own transactions only
     view_all_transactions: bool = False  # Can view all transactions in shop
+    can_edit_transaction: bool = False   # Can edit details & items on existing transactions
     # Inventory
     can_add_inventory: bool = False      # Can add new inventory items
     can_update_stock: bool = False       # Can restock existing items (atomic with add)
@@ -53,6 +54,7 @@ def admin_permissions() -> dict:
         can_manage_orders=True,
         view_own_transactions=True,
         view_all_transactions=True,
+        can_edit_transaction=True,
         can_add_inventory=True,
         can_update_stock=True,
         can_add_others=True,

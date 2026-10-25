@@ -68,6 +68,7 @@ async def get_financial_report(
     period: str = "weekly",
     start_date: str | None = None,
     end_date: str | None = None,
+    branch_name: str | None = None,
 ) -> FinancialReportResponse:
     start_dt, end_dt = _parse_dates(period, start_date, end_date)
 
@@ -77,6 +78,8 @@ async def get_financial_report(
         "created_at": {"$gte": start_dt, "$lt": end_dt},
         **NOT_DELETED,
     }
+    if branch_name:
+        match_filter["branch_name"] = branch_name
 
     # 1. Overall Revenue, COGS, and Profit
     summary_pipeline = [

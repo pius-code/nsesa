@@ -74,7 +74,13 @@ async def count_broadcast_recipients(user_id: str, branch_name: str | None = Non
     }
 
 
-async def send_shop_broadcast(message: str, user_id: str, background_tasks: BackgroundTasks, branch_name: str | None = None):
+async def send_shop_broadcast(
+    message: str,
+    user_id: str,
+    background_tasks: BackgroundTasks,
+    branch_name: str | None = None,
+    selected_phones: list[str] | None = None,
+):
     user = await Stakeholder.find_one(Stakeholder.id == PydanticObjectId(user_id))
     if not user:
         raise HTTPException(status_code=403, detail="Unauthorized")
@@ -85,11 +91,19 @@ async def send_shop_broadcast(message: str, user_id: str, background_tasks: Back
 
     recipients = await get_broadcast_recipients_details(user.worker_shop_name, effective_branch)
 
+    if selected_phones and len(selected_phones) > 0:
+        phone_set = set(p.strip() for p in selected_phones if p and p.strip())
+        recipients = [r for r in recipients if r["phone"] in phone_set]
+
     if not recipients:
-        raise HTTPException(status_code=400, detail="No customers with a phone number found for this selection")
+        raise HTTPException(status_code=400, detail="No customers found for this selection")
+
+    shop_name = user.worker_shop_name
+    footer = f"\n\nSent from {shop_name} via FJ Pay"
+    full_message = f"{message.strip()}{footer}"
 
     phone_numbers = [r["phone"] for r in recipients]
-    background_tasks.add_task(send_broadcast_sms, phone_numbers, message, user.worker_shop_name)
+    background_tasks.add_task(send_broadcast_sms, phone_numbers, full_message, shop_name)
     target_desc = f" ({effective_branch})" if effective_branch else ""
     return {
         "message": f"Broadcast queued to {len(recipients)} customer(s){target_desc}",
@@ -128,16 +142,25 @@ async def count_shop_admin_recipients() -> dict:
     }
 
 
-async def send_shop_admin_broadcast(message: str, background_tasks: BackgroundTasks): # noqa
+async def send_shop_admin_broadcast(
+    message: str,
+    background_tasks: BackgroundTasks,
+    selected_phones: list[str] | None = None,
+):
     recipients = await get_shop_admin_recipients_details()
+    if selected_phones and len(selected_phones) > 0:
+        phone_set = set(p.strip() for p in selected_phones if p and p.strip())
+        recipients = [r for r in recipients if r["phone"] in phone_set]
+
     if not recipients:
         raise HTTPException(
             status_code=400,
-            detail="No shop admins have a phone number on file yet",
+            detail="No shop admins found for this selection",
         )
 
+    full_message = f"{message.strip()}\n\nSent via FJ Pay Platform"
     phone_numbers = [r["phone"] for r in recipients]
-    background_tasks.add_task(send_broadcast_sms, phone_numbers, message)
+    background_tasks.add_task(send_broadcast_sms, phone_numbers, full_message)
     return {
         "message": f"Broadcast queued to {len(recipients)} shop admin(s)",
         "recipient_count": len(recipients),

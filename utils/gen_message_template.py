@@ -21,7 +21,8 @@ def gen_transaction_receipt(
         f"Total: GHS {total_price:.2f}\n"
         f"{payment_line}"
         f"Thank you, {customer_name}!\n"
-        f"View receipt: {receipt_url}"
+        f"View receipt: {receipt_url}\n"
+        f"Sent from {shop_name} via FJ Pay"
     )
 
 
@@ -37,5 +38,7 @@ def gen_refund_notice(
         f"{shop_name}\n"
         f"Your purchase (Receipt #{short_id}) of GHS {total_price:.2f} has "
         f"been refunded, {customer_name}.\n"
-        f"View receipt: {receipt_url}"
+        f"View receipt: {receipt_url}\n"
+        f"Sent from {shop_name} via FJ Pay"
     )
+

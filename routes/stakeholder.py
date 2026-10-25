@@ -38,13 +38,15 @@ async def login_stakeholder(payload: StakeholderLogin):
             detail="Your account has been deactivated. Please contact your store administrator.",
         )
 
-    shop = await get_shop_status(stakeholder.worker_shop_name)
-    if shop and shop.status != "active":
-        verb = "deleted" if shop.status == "deleted" else "suspended"
-        raise HTTPException(
-            status_code=403,
-            detail=f"Your shop has been {verb}. Please contact the administrator.", # noqa
-        )
+    # Super admins manage the platform and should never be locked out by shop status
+    if stakeholder.worker_role != "super_admin":
+        shop = await get_shop_status(stakeholder.worker_shop_name)
+        if shop and shop.status != "active":
+            verb = "deleted" if shop.status == "deleted" else "suspended"
+            raise HTTPException(
+                status_code=403,
+                detail=f"Your shop has been {verb}. Please contact the administrator.", # noqa
+            )
 
     token = generate_token(str(stakeholder.id))
     return {

@@ -34,8 +34,8 @@ async def restock_inventory(inventory_id: str, payload: InventoryUpdate, user_id
 
 
 @router.post("/create_worker")
-async def create_worker(payload: adminStakeholderCreateWorker, admin =Depends(admin_protected_route)):  # noqa
-    """Create a new worker account"""
+async def create_worker(payload: adminStakeholderCreateWorker, admin = Depends(require_permission("can_add_others"))):  # noqa
+    """Create a new worker account (requires can_add_others)"""
     return await create_worker_by_admin(payload, admin)  # type: ignore
 
 
@@ -67,8 +67,8 @@ async def get_shop_details(
 
 
 @router.get("/shop_workers")
-async def get_shop_workers(admin =Depends(admin_protected_route)): # noqa
-    """Get all workers for the admin's shop"""
+async def get_shop_workers(admin = Depends(require_permission("can_add_others"))): # noqa
+    """Get all workers for the admin's shop (requires can_add_others)"""
     shop_name = await get_stakeholder_worker_shop_name(admin)
     if not shop_name:
         from fastapi import HTTPException
@@ -77,14 +77,14 @@ async def get_shop_workers(admin =Depends(admin_protected_route)): # noqa
 
 
 @router.patch("/workers/{worker_id}/toggle-status")
-async def toggle_worker(worker_id: str, admin=Depends(admin_protected_route)):
-    """Toggle worker active / inactive status"""
+async def toggle_worker(worker_id: str, admin=Depends(require_permission("can_add_others"))):
+    """Toggle worker active / inactive status (requires can_add_others)"""
     return await toggle_worker_status(worker_id, admin)
 
 
 @router.delete("/workers/{worker_id}")
-async def delete_worker(worker_id: str, admin=Depends(admin_protected_route)):
-    """Permanently delete a worker account from the shop"""
+async def delete_worker(worker_id: str, admin=Depends(require_permission("can_add_others"))):
+    """Permanently delete a worker account from the shop (requires can_add_others)"""
     return await delete_worker_by_admin(worker_id, admin)
 
 
@@ -112,9 +112,9 @@ async def update_my_shop_profile(payload: ShopProfileUpdate, admin=Depends(admin
 async def update_permissions(
     worker_id: str,
     payload: WorkerPermissionsUpdate,
-    admin: str = Depends(admin_protected_route),
+    admin: str = Depends(require_permission("can_add_others")),
 ):
-    """Update a worker's permissions and/or role label. Admin-only."""
+    """Update a worker's permissions and/or role label (requires can_add_others)."""
     return await update_worker_permissions(worker_id, admin, payload)
 
 
