@@ -112,9 +112,9 @@ async def update_my_shop_profile(payload: ShopProfileUpdate, admin=Depends(admin
 async def update_permissions(
     worker_id: str,
     payload: WorkerPermissionsUpdate,
-    admin: str = Depends(require_permission("can_add_others")),
+    admin: str = Depends(admin_protected_route),
 ):
-    """Update a worker's permissions and/or role label (requires can_add_others)."""
+    """Update a worker's permissions and/or role label (requires admin or super_admin)."""
     return await update_worker_permissions(worker_id, admin, payload)
 
 
@@ -122,3 +122,39 @@ async def update_permissions(
 async def run_permissions_migration(admin=Depends(super_admin_protected_route)):
     """One-time migration: backfill permissions for all existing workers. Super admin only."""
     return await migrate_permissions()
+
+
+from pydantic import BaseModel
+from typing import Optional
+from core.maintenance import get_maintenance_status, set_maintenance_mode
+
+
+class MaintenanceToggleRequest(BaseModel):
+    is_maintenance: bool
+    message: Optional[str] = None
+
+
+@router.get("/system/maintenance")
+async def public_maintenance_status():
+    """Public unauthenticated endpoint — powers frontend maintenance detection"""
+    return await get_maintenance_status(force_refresh=False)
+
+
+@router.get("/admin/maintenance")
+async def get_maintenance_mode(super_admin: str = Depends(super_admin_protected_route)):
+    """Super admin only — check current maintenance mode status"""
+    return await get_maintenance_status(force_refresh=True)
+
+
+@router.post("/admin/maintenance")
+async def toggle_maintenance(
+    payload: MaintenanceToggleRequest,
+    super_admin: str = Depends(super_admin_protected_route),
+):
+    """Super admin only — toggle maintenance mode switch on or off"""
+    return await set_maintenance_mode(
+        enabled=payload.is_maintenance,
+        message=payload.message,
+        admin_id=super_admin,
+    )
+

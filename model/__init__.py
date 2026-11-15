@@ -10,6 +10,7 @@ from model.Branch import Branch
 from model.StockMovement import StockMovement
 from model.PasswordResetRequest import PasswordResetRequest
 from model.PasswordResetAuditLog import PasswordResetAuditLog
+from model.SystemSettings import SystemSettings
 
 
 Nsesa_model = [
@@ -25,5 +26,6 @@ Nsesa_model = [
     StockMovement,
     PasswordResetRequest,
     PasswordResetAuditLog,
+    SystemSettings,
 ]
 

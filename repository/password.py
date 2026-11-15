@@ -101,9 +101,26 @@ async def admin_reset_worker_password(
     if not worker:
         raise HTTPException(status_code=404, detail="Worker not found")
 
+    # Prevent self-reset via admin endpoint (self-reset must use self_change_password)
+    if str(admin.id) == str(worker.id):
+        raise HTTPException(
+            status_code=400,
+            detail="You cannot reset your own password via this endpoint. Please use the change-password endpoint.",
+        )
+
     # Ensure worker belongs to admin's shop (unless super_admin)
-    if admin.worker_role != "super_admin" and worker.worker_shop_name != admin.worker_shop_name:
-        raise HTTPException(status_code=403, detail="Cannot reset password for workers outside your shop")
+    if admin.worker_role != "super_admin":
+        if worker.worker_shop_name != admin.worker_shop_name:
+            raise HTTPException(
+                status_code=403,
+                detail="Cannot reset password for workers outside your shop",
+            )
+        if worker.worker_role in ("admin", "super_admin"):
+            raise HTTPException(
+                status_code=403,
+                detail="Cannot reset password for an administrator account. Only Super Admins can reset admin accounts.",
+            )
+
 
     # Update worker password
     worker.worker_hashed_password = hashPwd(payload.new_password)

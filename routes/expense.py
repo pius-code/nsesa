@@ -22,16 +22,18 @@ async def list_expenses(
     start_date: str | None = Query(default=None, description="YYYY-MM-DD"),
     end_date: str | None = Query(default=None, description="YYYY-MM-DD"),
     category: str | None = Query(default=None, description="Category filter"),
+    branch_name: str | None = Query(default=None, description="Branch filter (admin/global only)"),
     limit: int = Query(default=100, ge=1, le=500),
     skip: int = Query(default=0, ge=0),
     worker_id: str = Depends(require_permission("can_manage_expenses")),
 ):
-    """Permission: can_manage_expenses — view expenses for their shop"""
+    """Permission: can_manage_expenses — view expenses for their shop / branch"""
     return await get_shop_expenses(
         user_id=worker_id,
         start_date=start_date,
         end_date=end_date,
         category=category,
+        branch_name=branch_name,
         limit=limit,
         skip=skip,
     )

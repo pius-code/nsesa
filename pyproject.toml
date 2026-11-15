@@ -14,4 +14,17 @@ dependencies = [
     "httpx>=0.28.1",
     "python-jose[cryptography]>=3.3.0",
     "reportlab>=5.0.0",
+    "slowapi>=0.1.10",
 ]
+
+[dependency-groups]
+dev = [
+    "mongomock-motor>=0.0.36",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.4.1",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+asyncio_mode = "auto"
+

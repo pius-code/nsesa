@@ -16,11 +16,13 @@ class TransactionCreate(BaseModel):
     customer_name: Optional[str] = "customer"
     items: List[TransactionItemCreate]
     total_price: float
+    discount: Optional[float] = 0.0
+    tax: Optional[float] = 0.0
     customer_number: Optional[str] = None
     customer_email: Optional[str] = None
     client_id: Optional[str] = None
     payment_mode: Optional[str] = None
-    processed_by: str  # worker name
+    processed_by: Optional[str] = "worker"  # worker name (derived authoritatively on backend)
     processed_by_id: Optional[str] = None
     branch_name: Optional[str] = None
     created_at: Optional[datetime] = None  # manual backdating of transactions
@@ -56,3 +58,43 @@ class CompletePaymentRequest(BaseModel):
 class AddItemsRequest(BaseModel):
     items: List[TransactionItemCreate]
     note: Optional[str] = None
+
+
+class CustomerReviewCreate(BaseModel):
+    ref: str = Field(..., min_length=4)
+    rating: int = Field(..., ge=1, le=5)
+    comment: Optional[str] = Field(None, max_length=1000)
+
+
+class ShopReviewReply(BaseModel):
+    reply: str = Field(..., min_length=1, max_length=1000)
+
+
+class PublicReceiptItem(BaseModel):
+    product_id: str
+    product_name: str
+    unit_price: float
+    quantity: int
+    subtotal: float
+
+
+class PublicReceiptResponse(BaseModel):
+    receipt_id: str
+    at_shop: str
+    shop_image: Optional[str] = None
+    customer_name: str
+    items: List[PublicReceiptItem]
+    subtotal: Optional[float] = 0.0
+    discount: Optional[float] = 0.0
+    tax: Optional[float] = 0.0
+    total_price: float
+    payment_mode: Optional[str] = None
+    status: str
+    created_at: datetime
+    branch_name: Optional[str] = None
+    rating: Optional[int] = None
+    review_comment: Optional[str] = None
+    reviewed_at: Optional[datetime] = None
+    shop_reply: Optional[str] = None
+    shop_replied_at: Optional[datetime] = None
+

@@ -3,6 +3,7 @@ from beanie import Document, Indexed, before_event, Replace, Insert, SaveChanges
 from datetime import datetime, timezone
 from typing import Annotated, List
 from pydantic import BaseModel
+from pymongo import IndexModel, ASCENDING, DESCENDING
 
 
 class TransactionItem(BaseModel):
@@ -17,6 +18,9 @@ class TransactionItem(BaseModel):
 class Transaction(Document):
     customer_name: str
     items: List[TransactionItem]
+    subtotal: float = 0.0
+    discount: float = 0.0
+    tax: float = 0.0
     total_price: float
     receipt_id: str | None = None
     shop_image: str | None = None
@@ -34,6 +38,12 @@ class Transaction(Document):
     updated_at: datetime = datetime.now(timezone.utc)
     at_shop: str
     branch_name: Annotated[str | None, Indexed()] = None
+    ref_code: str | None = None
+    rating: int | None = None
+    review_comment: str | None = None
+    reviewed_at: datetime | None = None
+    shop_reply: str | None = None
+    shop_replied_at: datetime | None = None
 
     @before_event([Replace, Insert, SaveChanges])
     def update_timestamp(self):
@@ -41,3 +51,11 @@ class Transaction(Document):
 
     class Settings:
         name = "transactions"
+        indexes = [
+            IndexModel([("receipt_id", ASCENDING)]),
+            IndexModel([("at_shop", ASCENDING), ("is_deleted", ASCENDING), ("created_at", DESCENDING)]),
+            IndexModel([("at_shop", ASCENDING), ("status", ASCENDING), ("created_at", DESCENDING)]),
+            IndexModel([("at_shop", ASCENDING), ("branch_name", ASCENDING), ("created_at", DESCENDING)]),
+            IndexModel([("at_shop", ASCENDING), ("client_id", ASCENDING)]),
+        ]
+

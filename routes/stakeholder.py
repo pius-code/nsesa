@@ -1,4 +1,6 @@
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, Request
+from datetime import datetime, timedelta, timezone
+from core.limiter import limiter
 from schema.stakeholder import StakeholderCreate, StakeholderLogin, StakeholderResponse, ProfileUpdateRequest # noqa
 from repository.stakeholder import (
     create_stakeholder, get_Stakeholder_by_email, get_stakeholder_hashed_password,
@@ -23,14 +25,66 @@ async def register_stakeholder(
 
 
 @router.post("/login")
-async def login_stakeholder(payload: StakeholderLogin):
-    """Login stakeholder and return JWT token"""
+@limiter.limit("10/minute")
+async def login_stakeholder(request: Request, payload: StakeholderLogin):
+    """Login stakeholder and return JWT token with account lockout protection"""
     stakeholder = await get_Stakeholder_by_email(payload.worker_email)
     if not stakeholder:
         raise HTTPException(status_code=404, detail="Stakeholder not found")
-    hashed_password = await get_stakeholder_hashed_password(payload.worker_email) # noqa
-    if not verifyPwd(payload.worker_password, str(hashed_password)):
-        raise HTTPException(status_code=401, detail="Invalid credentials")
+
+    now_utc = datetime.now(timezone.utc)
+
+    # 0. Maintenance Mode Check: allow only super_admins during system maintenance
+    from core.maintenance import is_maintenance_active_cached, get_cached_maintenance_message
+    if is_maintenance_active_cached() and stakeholder.worker_role != "super_admin":
+        raise HTTPException(
+            status_code=503,
+            detail=get_cached_maintenance_message(),
+        )
+
+    # 1. Enforce active account lockout
+    if stakeholder.locked_until:
+        locked_until_utc = (
+            stakeholder.locked_until.replace(tzinfo=timezone.utc)
+            if stakeholder.locked_until.tzinfo is None
+            else stakeholder.locked_until
+        )
+        if locked_until_utc > now_utc:
+            remaining_seconds = int((locked_until_utc - now_utc).total_seconds())
+            remaining_minutes = max(1, (remaining_seconds + 59) // 60)
+            raise HTTPException(
+                status_code=403,
+                detail=f"Account is temporarily locked due to 5 consecutive failed login attempts. Please try again in {remaining_minutes} minute(s).",
+            )
+        else:
+            # 15 minutes expired, reset counter and clear lock
+            stakeholder.failed_login_attempts = 0
+            stakeholder.locked_until = None
+            await stakeholder.save()
+
+    # 2. Validate password with failed attempt tracking
+    if not verifyPwd(payload.worker_password, str(stakeholder.worker_hashed_password)):
+        attempts = (stakeholder.failed_login_attempts or 0) + 1
+        stakeholder.failed_login_attempts = attempts
+        if attempts >= 5:
+            stakeholder.locked_until = now_utc + timedelta(minutes=15)
+            await stakeholder.save()
+            raise HTTPException(
+                status_code=403,
+                detail="Account locked. Too many failed login attempts (5/5). Please try again in 15 minutes.",
+            )
+        await stakeholder.save()
+        remaining = 5 - attempts
+        raise HTTPException(
+            status_code=401,
+            detail=f"Invalid credentials. {remaining} attempt(s) remaining before account lockout.",
+        )
+
+    # 3. Successful login: reset failed attempts & lockout
+    if (stakeholder.failed_login_attempts or 0) > 0 or stakeholder.locked_until is not None:
+        stakeholder.failed_login_attempts = 0
+        stakeholder.locked_until = None
+        await stakeholder.save()
 
     if not stakeholder.is_active:
         raise HTTPException(

@@ -13,6 +13,10 @@ load_dotenv()
 
 IS_DEV = os.getenv("ENV") == "development"
 
+from core.limiter import limiter
+from slowapi.errors import RateLimitExceeded
+from slowapi import _rate_limit_exceeded_handler
+
 app = FastAPI(
     title="Nsesa Backend",
     description="Backend API for Nsesa application",
@@ -21,6 +25,25 @@ app = FastAPI(
     docs_url="/docs" if IS_DEV else None,
     redoc_url=None,
 )
+
+from fastapi import Request
+from fastapi.responses import JSONResponse
+import traceback
+from utils.logger import logger
+
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    logger.error(
+        f"Unhandled exception on {request.method} {request.url.path}: {str(exc)}\n{traceback.format_exc()}"
+    )
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "An internal server error occurred. Please try again later."},
+    )
 
 
 app.openapi = lambda: custom_openapi(app)

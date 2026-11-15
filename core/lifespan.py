@@ -16,6 +16,10 @@ load_dotenv()
 @asynccontextmanager
 async def lifespan(app):
     """Lifespan context manager for FastAPI app"""
+    # Fail-fast security check: ensure JWT secret is configured
+    from helpers.auth import get_jwt_secret_key
+    get_jwt_secret_key()
+
     mongo_client = None
     try:
         mongo_client = AsyncIOMotorClient(os.getenv("MONGO_URL"))
@@ -26,6 +30,10 @@ async def lifespan(app):
         logger.info(
             f"Connected to MongoDB with {len(all_models)} document models"
         )  # noqa
+
+        # Warm up system maintenance cache
+        from core.maintenance import get_maintenance_status
+        await get_maintenance_status(force_refresh=True)
 
         yield
 

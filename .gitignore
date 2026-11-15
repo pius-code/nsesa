@@ -11,3 +11,4 @@ wheels/
 .env
 scratch/
 security_flaw.md
+brag-output/

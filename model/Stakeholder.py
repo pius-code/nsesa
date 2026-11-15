@@ -16,6 +16,8 @@ class Stakeholder(Document):
     worker_shop_image: str = "https://res.cloudinary.com/dho3j5aqn/image/upload/v1780329934/simple1_jdsqio.avif" # noqa
     permissions: dict = {}  # see DEFAULT_WORKER_PERMISSIONS / ALL_PERMISSIONS in schema
     is_active: bool = True
+    failed_login_attempts: int = 0
+    locked_until: datetime | None = None
     last_login: datetime | None = None
     created_at: datetime = datetime.now(timezone.utc)
     updated_at: datetime = datetime.now(timezone.utc)

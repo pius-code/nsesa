@@ -78,6 +78,20 @@ async def create_worker_by_admin(payload: adminStakeholderCreateWorker, admin: s
     can_add = worker_admin.worker_role in ("admin", "super_admin") or perms_admin.get("can_add_others", False)
     if not can_add:
         raise HTTPException(status_code=403, detail="You do not have permission to create workers") # noqa
+
+    # PRIV-01: Privilege escalation guard
+    # Subordinates cannot grant permissions they do not possess
+    if worker_admin.worker_role not in ("admin", "super_admin"):
+        if payload.permissions:
+            requested_perms = payload.permissions.model_dump()
+            for perm_key, perm_val in requested_perms.items():
+                if perm_val:
+                    if perm_key == "can_add_others" or not perms_admin.get(perm_key, False):
+                        raise HTTPException(
+                            status_code=403,
+                            detail=f"Privilege escalation denied: You cannot grant '{perm_key}' because you do not have that permission.",
+                        )
+
     branch_name = payload.worker_branch_name.strip() if payload.worker_branch_name else worker_admin.worker_branch_name
     # Use provided permissions or default worker permissions
     perms = payload.permissions.model_dump() if payload.permissions else worker_default_permissions()
@@ -105,6 +119,13 @@ async def update_worker_permissions(worker_id: str, admin_id: str, payload: Work
     admin = await Stakeholder.find_one(Stakeholder.id == PydanticObjectId(admin_id))
     if not admin:
         raise HTTPException(status_code=403, detail="Unauthorized")
+
+    # PRIV-01: Only store owners/admins or super admins can modify staff permissions
+    if admin.worker_role not in ("admin", "super_admin"):
+        raise HTTPException(
+            status_code=403,
+            detail="Permission denied: Only store administrators can modify worker permissions.",
+        )
 
     if str(admin_id) == str(worker_id):
         raise HTTPException(status_code=400, detail="You cannot change your own permissions")

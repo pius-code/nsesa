@@ -9,6 +9,7 @@ class ExpenseCreate(BaseModel):
     category: str = Field(default="Utilities", example="Utilities")
     note: Optional[str] = Field(None, example="Meter # 123456789")
     date: Optional[datetime] = None
+    branch_name: Optional[str] = None
 
 
 class ExpenseUpdate(BaseModel):
@@ -17,6 +18,7 @@ class ExpenseUpdate(BaseModel):
     category: Optional[str] = None
     note: Optional[str] = None
     date: Optional[datetime] = None
+    branch_name: Optional[str] = None
 
 
 class ExpenseResponse(BaseModel):
@@ -27,6 +29,7 @@ class ExpenseResponse(BaseModel):
     note: Optional[str] = None
     date: datetime
     shop_name: str
+    branch_name: Optional[str] = None
     recorded_by: str
     created_at: datetime
     updated_at: datetime

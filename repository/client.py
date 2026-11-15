@@ -50,15 +50,18 @@ async def create_client(payload: ClientCreate, worker_id: str):
     return _to_response(new_client)
 
 
+import re
+
 async def search_clients(worker_id: str, query: str | None = None, limit: int = 20):
     shop_name = await _get_worker_shop(worker_id)
 
     conditions = [Client.worker_shop_name == shop_name, Client.is_deleted == False] # noqa
-    if query:
+    if query and query.strip():
+        safe_query = re.escape(query.strip())
         conditions.append(
             Or(
-                RegEx(Client.client_name, query, options="i"),
-                RegEx(Client.client_phone, query, options="i"),
+                RegEx(Client.client_name, safe_query, options="i"),
+                RegEx(Client.client_phone, safe_query, options="i"),
             )
         )
 

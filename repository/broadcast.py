@@ -20,8 +20,18 @@ async def get_broadcast_recipients_details(shop_name: str, branch_name: str | No
     and walk-in customer numbers captured at checkout, returned with names."""
     by_phone: dict[str, str] = {}
 
-    client_filters = [Client.worker_shop_name == shop_name, Client.is_deleted == False]
-    tx_filters = [Transaction.at_shop == shop_name, Or(Transaction.is_deleted == False, Transaction.is_deleted == None)]
+    client_filters = [
+        Client.worker_shop_name == shop_name,
+        Client.is_deleted == False,
+        Client.client_phone != None,
+        Client.client_phone != "",
+    ]
+    tx_filters = [
+        Transaction.at_shop == shop_name,
+        Or(Transaction.is_deleted == False, Transaction.is_deleted == None),
+        Transaction.customer_number != None,
+        Transaction.customer_number != "",
+    ]
 
     if branch_name and branch_name.lower() != "all":
         client_filters.append(Client.branch_name == branch_name)

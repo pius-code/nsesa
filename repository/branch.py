@@ -67,10 +67,14 @@ async def create_branch(payload: BranchCreate, admin_id: str) -> BranchResponse:
     )
 
 
+import re
+
 async def _calculate_branch_stock(shop_name: str, branch_name: str, is_main: bool):
+    clean_shop = (shop_name or "").strip()
+    shop_regex = {"$regex": f"^{re.escape(clean_shop)}$", "$options": "i"}
     if is_main:
         inv_items = await Inventory.find(
-            Inventory.worker_shop_name == shop_name,
+            {"worker_shop_name": shop_regex},
             Inventory.is_deleted == False,
             {"$or": [
                 {"branch_name": branch_name},
@@ -80,7 +84,7 @@ async def _calculate_branch_stock(shop_name: str, branch_name: str, is_main: boo
         ).to_list()
     else:
         inv_items = await Inventory.find(
-            Inventory.worker_shop_name == shop_name,
+            {"worker_shop_name": shop_regex},
             Inventory.branch_name == branch_name,
             Inventory.is_deleted == False,
         ).to_list()
@@ -93,21 +97,23 @@ async def _calculate_branch_stock(shop_name: str, branch_name: str, is_main: boo
 
 
 async def get_shop_branches(shop_name: str) -> list[BranchResponse]:
+    clean_shop = (shop_name or "").strip()
+    shop_regex = {"$regex": f"^{re.escape(clean_shop)}$", "$options": "i"}
     branches = await Branch.find(
-        Branch.shop_name == shop_name,
+        {"shop_name": shop_regex},
         Branch.is_active == True,
     ).sort(-Branch.is_main, Branch.branch_name).to_list()
 
     responses = []
     for b in branches:
         workers = await Stakeholder.find(
-            Stakeholder.worker_shop_name == shop_name,
+            {"worker_shop_name": shop_regex},
             Stakeholder.worker_branch_name == b.branch_name,
             Stakeholder.is_active == True,
         ).count()
 
         inv_count, total_units, stock_val, stock_cost_val = await _calculate_branch_stock(
-            shop_name, b.branch_name, b.is_main
+            clean_shop, b.branch_name, b.is_main
         )
 
         responses.append(

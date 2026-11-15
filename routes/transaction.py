@@ -1,5 +1,9 @@
 from fastapi import APIRouter, Request, BackgroundTasks, Depends, Query
-from schema.transaction import TransactionCreate, TransactionActionRequest, TransactionEditRequest, ResendReceiptRequest, CompletePaymentRequest, AddItemsRequest # noqa
+from schema.transaction import (
+    TransactionCreate, TransactionActionRequest, TransactionEditRequest,
+    ResendReceiptRequest, CompletePaymentRequest, AddItemsRequest,
+    PublicReceiptResponse, CustomerReviewCreate, ShopReviewReply,
+) # noqa
 from repository.transaction import (
     save_an_nsesa_transaction,
     get_my_shop_transactions as fetch_shop_transactions,
@@ -13,11 +17,14 @@ from repository.transaction import (
     complete_pending_payment,
     add_items_to_pending_order,
     cancel_pending_order,
+    submit_customer_review,
+    reply_to_customer_review,
 )
 from middleware.auth import get_current_user, require_permission, require_any_permission
 from repository.stakeholder import get_stakeholder_worker_shop_name
 from model.Stakeholder import Stakeholder
 from beanie import PydanticObjectId
+from core.limiter import limiter
 
 router = APIRouter(prefix="/api/v1", tags=["transaction"])
 
@@ -33,10 +40,28 @@ async def create_transaction(
     return await save_an_nsesa_transaction(payload, shop_name=shop_name, background_tasks=background_tasks, user_id=user_id)  # type: ignore # noqa
 
 
-@router.get("/receipt/{receipt_id}")
-async def get_receipt(receipt_id: str):
-    """Public route — returns a transaction by receipt ID"""
+@router.get("/receipt/{receipt_id}", response_model=PublicReceiptResponse)
+@limiter.limit("60/minute")
+async def get_receipt(request: Request, receipt_id: str):
+    """Public route — returns a sanitized public transaction receipt"""
     return await get_transaction_by_receipt_id(receipt_id)
+
+
+@router.post("/receipt/{receipt_id}/review")
+@limiter.limit("10/minute")
+async def review_receipt(request: Request, receipt_id: str, payload: CustomerReviewCreate):
+    """Public route — submit verified 72h customer star rating & feedback"""
+    return await submit_customer_review(receipt_id, payload)
+
+
+@router.post("/transactions/{transaction_id}/reply")
+async def reply_review(
+    transaction_id: str,
+    payload: ShopReviewReply,
+    worker_id: str = Depends(require_permission("can_manage_orders")),
+):
+    """Permission: can_manage_orders — reply to a customer's review"""
+    return await reply_to_customer_review(transaction_id, payload, worker_id)
 
 
 @router.get("/return_my_shop_transactions")
@@ -46,6 +71,8 @@ async def get_my_shop_transactions(
     processed_by: str | None = Query(default=None, description="Filter by worker name"), # noqa
     status: str | None = Query(default=None, description="success | returned | rejected"), # noqa
     branch_name: str | None = Query(default=None, description="Filter by branch name"), # noqa
+    page: int = Query(default=1, ge=1, description="Page number (1-indexed)"),
+    limit: int = Query(default=100, ge=1, le=500, description="Page size limit"),
     user_id: str = Depends(require_any_permission("view_own_transactions", "view_all_transactions", "can_manage_orders")),
 ):
     """Get transactions for my shop, optionally filtered by date range / worker / status / branch""" # noqa
@@ -73,6 +100,8 @@ async def get_my_shop_transactions(
         processed_by=effective_processed_by,
         status=status,
         branch_name=effective_branch,
+        page=page,
+        limit=limit,
     )
 
 
