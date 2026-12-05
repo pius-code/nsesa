@@ -1,6 +1,5 @@
 import pytest
 from datetime import datetime, timezone, timedelta
-from fastapi import HTTPException
 from model.Stakeholder import Stakeholder
 from model.Inventory import Inventory
 from model.Transaction import Transaction
@@ -80,11 +79,10 @@ async def test_cashier_cannot_spoof_processed_by_or_id():
 
 
 @pytest.mark.asyncio
-async def test_subordinate_without_permission_cannot_backdate_transaction():
+async def test_subordinate_without_permission_sale_uses_server_time():
     """
-    FIN-02 Reproduction Test:
-    A regular cashier without 'can_backdate_transactions' attempts to backdate
-    a transaction by 30 days. The server MUST reject with HTTP 403 Forbidden.
+    A regular cashier may complete a sale with a stale client timestamp, but
+    the transaction must use server time instead of the unauthorized date.
     """
     cashier = Stakeholder(
         worker_name="Cashier Joe",
@@ -124,15 +122,20 @@ async def test_subordinate_without_permission_cannot_backdate_transaction():
         created_at=thirty_days_ago,
     )
 
-    with pytest.raises(HTTPException) as exc_info:
-        await save_an_nsesa_transaction(
-            payload=payload,
-            shop_name="Backdate Shop",
-            user_id=str(cashier.id),
-        )
+    before_sale = datetime.now(timezone.utc)
+    result = await save_an_nsesa_transaction(
+        payload=payload,
+        shop_name="Backdate Shop",
+        user_id=str(cashier.id),
+    )
 
-    assert exc_info.value.status_code == 403
-    assert "backdat" in exc_info.value.detail.lower()
+    transaction = await Transaction.get(result["transaction_id"])
+    assert transaction is not None
+    tx_created_at = transaction.created_at.replace(tzinfo=timezone.utc) if transaction.created_at.tzinfo is None else transaction.created_at
+    assert abs((tx_created_at - before_sale).total_seconds()) < 1
+    updated_item = await Inventory.get(item.id)
+    assert updated_item is not None
+    assert updated_item.amount_available == 4
 
 
 @pytest.mark.asyncio

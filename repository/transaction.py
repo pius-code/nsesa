@@ -33,6 +33,30 @@ def _slugify_shop_name(shop_name: str) -> str:
 
 
 async def save_an_nsesa_transaction(payload: TransactionCreate, shop_name: str, background_tasks: BackgroundTasks = None, user_id: str | None = None): # noqa
+    authenticated_worker = None
+    if user_id:
+        try:
+            authenticated_worker = await Stakeholder.get(PydanticObjectId(user_id))
+        except Exception:
+            authenticated_worker = None
+
+    now_utc = datetime.now(timezone.utc)
+    if payload.created_at:
+        target_dt = payload.created_at.replace(tzinfo=timezone.utc) if payload.created_at.tzinfo is None else payload.created_at
+        if abs((target_dt - now_utc).total_seconds()) > 600:
+            perms = (authenticated_worker.permissions or {}) if authenticated_worker else {}
+            can_backdate = (
+                (authenticated_worker and authenticated_worker.worker_role in ("admin", "super_admin"))
+                or perms.get("can_backdate_transactions", False)
+            )
+            # Keep the sale moving, but don't let an unauthorized client
+            # assign a historical or future timestamp to the transaction.
+            tx_timestamp = target_dt if can_backdate else now_utc
+        else:
+            tx_timestamp = target_dt
+    else:
+        tx_timestamp = now_utc
+
     # 1. Atomically validate and decrement inventory items directly in the database
     inventory_col = Inventory.get_pymongo_collection()
     decremented_items: list[tuple[PydanticObjectId, int]] = []
@@ -102,13 +126,6 @@ async def save_an_nsesa_transaction(payload: TransactionCreate, shop_name: str, 
     # 4. Save the actual transaction document
     shop_image = None
     worker = None
-    authenticated_worker = None
-
-    if user_id:
-        try:
-            authenticated_worker = await Stakeholder.get(PydanticObjectId(user_id))
-        except Exception:
-            authenticated_worker = None
 
     if authenticated_worker:
         worker = authenticated_worker
@@ -192,28 +209,6 @@ async def save_an_nsesa_transaction(payload: TransactionCreate, shop_name: str, 
             status_code=400,
             detail=f"Price mismatch: calculated total is GHS {final_total:.2f} (Subtotal: {calculated_subtotal:.2f}, Discount: {discount:.2f}, Tax: {tax:.2f}), but received GHS {payload.total_price:.2f}.",
         )
-
-    now_utc = datetime.now(timezone.utc)
-    if payload.created_at:
-        target_dt = payload.created_at.replace(tzinfo=timezone.utc) if payload.created_at.tzinfo is None else payload.created_at
-        diff_seconds = abs((target_dt - now_utc).total_seconds())
-        # If backdating or forward-dating by more than 10 minutes, require elevated permissions
-        if diff_seconds > 600:
-            perms = (authenticated_worker.permissions or {}) if authenticated_worker else {}
-            can_backdate = (
-                (authenticated_worker and authenticated_worker.worker_role in ("admin", "super_admin"))
-                or perms.get("can_backdate_transactions", False)
-            )
-            if not can_backdate:
-                raise HTTPException(
-                    status_code=403,
-                    detail="Permission denied: Backdating transactions requires administrator role or 'can_backdate_transactions' permission.",
-                )
-            tx_timestamp = target_dt
-        else:
-            tx_timestamp = target_dt
-    else:
-        tx_timestamp = now_utc
 
     new_transaction = Transaction(
         id=new_id,
